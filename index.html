@@ -1,0 +1,846 @@
+<!DOCTYPE html>
+<html lang="fi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Latausjärjestelmän vianmääritys – Digitaalinen kaksonen</title>
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --border: #cbd5e1;
+      --text: #0f172a;
+      --muted: #475569;
+      --primary: #1d4ed8;
+      --primary-hover: #1e40af;
+      --success: #15803d;
+      --success-bg: #dcfce7;
+      --danger: #b91c1c;
+      --danger-bg: #fee2e2;
+      --warn: #b45309;
+      --warn-bg: #fef3c7;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+
+    header {
+      background: #0f172a;
+      color: #f8fafc;
+      padding: 14px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+    header h1 {
+      margin: 0;
+      font-size: 1.15rem;
+      font-weight: 700;
+    }
+    header p {
+      margin: 2px 0 0;
+      font-size: 0.85rem;
+      color: #94a3b8;
+    }
+
+    .tabs {
+      display: flex;
+      gap: 8px;
+    }
+    .tab-btn {
+      background: #1e293b;
+      color: #e2e8f0;
+      border: 1px solid #334155;
+      padding: 8px 14px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 0.9rem;
+    }
+    .tab-btn.active {
+      background: var(--primary);
+      border-color: #3b82f6;
+      color: #fff;
+    }
+
+    main {
+      max-width: 1320px;
+      margin: 16px auto;
+      padding: 0 16px 32px;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: 1.45fr 1fr;
+      gap: 16px;
+      align-items: start;
+    }
+    @media (max-width: 980px) {
+      .grid { grid-template-columns: 1fr; }
+    }
+
+    .panel {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+    }
+    .panel h2 {
+      margin: 0 0 10px;
+      font-size: 1.05rem;
+      border-bottom: 1px solid #e2e8f0;
+      padding-bottom: 8px;
+    }
+
+    /* Kaavio ja interaktiiviset hotspotit */
+    .schematic-wrap {
+      position: relative;
+      width: 100%;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+      background: #fff;
+      user-select: none;
+    }
+    .schematic-wrap img {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+
+    .probe-spot {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      border: 3px solid #dc2626;
+      background: rgba(239, 68, 68, 0.22);
+      cursor: pointer;
+      transition: transform 0.12s, background 0.12s;
+      z-index: 5;
+    }
+    .probe-spot:hover {
+      transform: translate(-50%, -50%) scale(1.18);
+      background: rgba(239, 68, 68, 0.42);
+    }
+    .probe-spot.active {
+      background: #dc2626;
+      box-shadow: 0 0 0 4px rgba(220, 38, 38, 0.35);
+    }
+    .probe-spot.ground {
+      border-color: #0f172a;
+      background: rgba(15, 23, 42, 0.25);
+      cursor: default;
+    }
+    .probe-label {
+      position: absolute;
+      top: -22px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #0f172a;
+      color: #fff;
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 1px 5px;
+      border-radius: 4px;
+      white-space: nowrap;
+      pointer-events: none;
+    }
+
+    /* Säätimen klikattavat alueet */
+    .reg-spot {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      border: 2.5px dashed #2563eb;
+      background: rgba(37, 99, 235, 0.14);
+      border-radius: 8px;
+      cursor: pointer;
+      z-index: 6;
+      transition: all 0.15s;
+    }
+    .reg-spot:hover {
+      background: rgba(37, 99, 235, 0.28);
+    }
+    .reg-spot.done {
+      border: 3px solid #16a34a;
+      background: rgba(22, 163, 74, 0.25);
+    }
+    .reg-badge {
+      position: absolute;
+      top: -10px;
+      right: -10px;
+      background: #16a34a;
+      color: #fff;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      font-size: 0.78rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* Latauksen merkkivalo indikaattori */
+    .lamp-indicator {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      pointer-events: none;
+      z-index: 4;
+      transition: all 0.2s;
+    }
+    .lamp-off { background: transparent; }
+    .lamp-on {
+      background: rgba(239, 68, 68, 0.65);
+      box-shadow: 0 0 14px 6px rgba(239, 68, 68, 0.8);
+    }
+    .lamp-dim {
+      background: rgba(245, 158, 11, 0.45);
+      box-shadow: 0 0 10px 3px rgba(245, 158, 11, 0.55);
+    }
+
+    /* Yleismittari UNI-T tyyli */
+    .multimeter {
+      background: #1e293b;
+      color: #f8fafc;
+      border-radius: 12px;
+      padding: 14px;
+      border: 3px solid #dc2626;
+      margin-bottom: 14px;
+    }
+    .mm-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.8rem;
+      color: #94a3b8;
+      margin-bottom: 8px;
+    }
+    .mm-brand {
+      background: #dc2626;
+      color: #fff;
+      font-weight: 800;
+      padding: 2px 7px;
+      border-radius: 4px;
+      letter-spacing: 0.5px;
+    }
+    .mm-lcd {
+      background: #9ca3af;
+      color: #0f172a;
+      font-family: 'Courier New', monospace;
+      font-weight: 800;
+      font-size: 2rem;
+      text-align: right;
+      padding: 10px 14px;
+      border-radius: 6px;
+      border: inset 3px #475569;
+      margin-bottom: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+    }
+    .mm-unit {
+      font-size: 1rem;
+      font-weight: 700;
+    }
+    .mm-modes {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+    }
+    .mm-btn {
+      padding: 8px;
+      border: 1px solid #475569;
+      background: #334155;
+      color: #f8fafc;
+      border-radius: 6px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .mm-btn.active {
+      background: #f59e0b;
+      color: #0f172a;
+      border-color: #fbbf24;
+    }
+
+    /* Työkoneen hallintalaitteet */
+    .controls-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .ctrl-btn {
+      flex: 1;
+      min-width: 140px;
+      padding: 10px 12px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: #f8fafc;
+      font-weight: 600;
+      cursor: pointer;
+      text-align: center;
+    }
+    .ctrl-btn.on {
+      background: #dbeafe;
+      border-color: #2563eb;
+      color: #1e3a8a;
+    }
+
+    .status-bar {
+      display: flex;
+      justify-content: space-between;
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      padding: 8px 12px;
+      border-radius: 6px;
+      font-size: 0.88rem;
+      margin-bottom: 12px;
+    }
+
+    .diag-list {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      margin-top: 8px;
+    }
+    .diag-option {
+      text-align: left;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      background: #fff;
+      cursor: pointer;
+      font-size: 0.92rem;
+      transition: background 0.12s;
+    }
+    .diag-option:hover {
+      background: #f1f5f9;
+      border-color: #94a3b8;
+    }
+
+    .feedback {
+      margin-top: 12px;
+      padding: 12px;
+      border-radius: 8px;
+      font-size: 0.92rem;
+      display: none;
+    }
+    .feedback.ok {
+      display: block;
+      background: var(--success-bg);
+      color: #14532d;
+      border: 1px solid #86efac;
+    }
+    .feedback.err {
+      display: block;
+      background: var(--danger-bg);
+      color: #7f1d1d;
+      border: 1px solid #fca5a5;
+    }
+    .feedback.info {
+      display: block;
+      background: var(--warn-bg);
+      color: #78350f;
+      border: 1px solid #fcd34d;
+    }
+
+    .action-btn {
+      margin-top: 12px;
+      width: 100%;
+      padding: 11px;
+      background: var(--primary);
+      color: #fff;
+      border: none;
+      border-radius: 7px;
+      font-weight: 700;
+      font-size: 0.95rem;
+      cursor: pointer;
+    }
+    .action-btn:hover { background: var(--primary-hover); }
+
+    .note-box {
+      background: #f8fafc;
+      border-left: 4px solid var(--primary);
+      padding: 10px 12px;
+      font-size: 0.86rem;
+      color: var(--muted);
+      margin-top: 12px;
+      border-radius: 0 6px 6px 0;
+    }
+
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>Työkoneen latausjärjestelmä – Vaihtojännitepitoisuus (AC Ripple) &amp; Jännitteensäädin</h1>
+    <p>Kone- ja tuotantotekniikka | Nollavirheajattelu &amp; järjestelmällinen vianmääritys</p>
+  </div>
+  <div class="tabs">
+    <button class="tab-btn active" id="tab1Btn" onclick="switchTab(1)">1. Vianmääritys (Yleismittari)</button>
+    <button class="tab-btn" id="tab2Btn" onclick="switchTab(2)">2. Jännitteensäätimen 1–2–3-ketju</button>
+  </div>
+</header>
+
+<main>
+  <!-- VÄLILEHTI 1: VIANMÄÄRITYS -->
+  <section id="view1" class="grid">
+    <div class="panel">
+      <h2>Kytkentäkaavio ja mittauspisteet</h2>
+      <p style="font-size:0.88rem; color:var(--muted); margin-top:0;">
+        Käynnistä työkone, kytke kuormitus päälle ja klikkaa punaisia mittauspisteitä mitataksesi jännitteen runkoa (<strong>B-</strong>) vasten.
+      </p>
+
+      <div class="schematic-wrap" id="diagSchematic">
+        <img src="latauskaavio.jpg" alt="Latausjärjestelmän kytkentäkaavio" />
+        <!-- Latauksen merkkivalon hehku (lampun kohdalla) -->
+        <div id="lampGlow" class="lamp-indicator lamp-on" style="left: 63.3%; top: 10.2%;"></div>
+
+        <!-- Musta mittapää (kiinteä B-) -->
+        <div class="probe-spot ground" style="left: 50.8%; top: 94.8%;" title="Musta mittapää (COM) kytketty runkoon B-">
+          <span class="probe-label" style="top: 30px;">COM (B-)</span>
+        </div>
+
+        <!-- Punaisen mittapään mittauspisteet -->
+        <button class="probe-spot active" id="pt_Bplus" style="left: 51.1%; top: 16.5%;" onclick="selectPoint('Bplus')">
+          <span class="probe-label">B+</span>
+        </button>
+        <button class="probe-spot" id="pt_W" style="left: 57.1%; top: 16.5%;" onclick="selectPoint('W')">
+          <span class="probe-label">W</span>
+        </button>
+        <button class="probe-spot" id="pt_Dplus" style="left: 59.8%; top: 16.5%;" onclick="selectPoint('Dplus')">
+          <span class="probe-label">D+</span>
+        </button>
+        <button class="probe-spot" id="pt_DF" style="left: 63.8%; top: 48.2%;" onclick="selectPoint('DF')">
+          <span class="probe-label">DF</span>
+        </button>
+        <button class="probe-spot" id="pt_BAT" style="left: 25.1%; top: 38.8%;" onclick="selectPoint('BAT')">
+          <span class="probe-label">Akku +</span>
+        </button>
+      </div>
+
+      <div class="note-box">
+        <strong>Muistisääntö kaaviosta:</strong> Erotusdiodi <strong>D1</strong> estää, että kenttädiodit (D+) ja tasasuuntausdiodit (B+) eivät ole samassa potentiaalissa. Siksi B+- ja D+-pisteiden AC-vaihtojännitepitoisuuden vertailu kuormitettuna paljastaa, kumpi diodiryhmä on vaurioitunut.
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>Mittaus &amp; Diagnoosi <span id="caseCounter" style="float:right; font-size:0.85rem; color:var(--primary);">Tapaus 1 / 5</span></h2>
+
+      <!-- Työkoneen tila -->
+      <div class="controls-row">
+        <button class="ctrl-btn" id="engineBtn" onclick="toggleEngine()">Moottori: SEIS (0 rpm)</button>
+        <button class="ctrl-btn" id="loadBtn" onclick="toggleLoad()">Kuorma (Työvalot + Puhallin): POIS</button>
+      </div>
+
+      <div class="status-bar">
+        <span>Mittauspiste: <strong id="currentPointLabel">B+ (Laturin päävirtanapa)</strong></span>
+        <span>Merkkivalo: <strong id="lampStatusText">Palaa kirkkaasti</strong></span>
+      </div>
+
+      <!-- Virtuaalinen yleismittari -->
+      <div class="multimeter">
+        <div class="mm-header">
+          <span class="mm-brand">UNI-T</span>
+          <span>TRUE RMS | AUTO RANGE</span>
+        </div>
+        <div class="mm-lcd">
+          <span id="mmModeTag" class="mm-unit">DC</span>
+          <span id="mmValue">12.40</span>
+          <span id="mmUnit" class="mm-unit">V</span>
+        </div>
+        <div class="mm-modes">
+          <button class="mm-btn" id="mode_OFF" onclick="setMode('OFF')">OFF</button>
+          <button class="mm-btn active" id="mode_DC" onclick="setMode('DC')">V DC (=)</button>
+          <button class="mm-btn" id="mode_AC" onclick="setMode('AC')">V AC (~)</button>
+        </div>
+      </div>
+
+      <!-- Diagnoosivalinnat -->
+      <div>
+        <strong>Valitse juurisyy mittausten perusteella:</strong>
+        <div class="diag-list" id="diagOptions"></div>
+      </div>
+
+      <div id="diagFeedback" class="feedback"></div>
+      <button class="action-btn" onclick="nextCase()">Seuraava vikatapaus &rarr;</button>
+    </div>
+  </section>
+
+  <!-- VÄLILEHTI 2: SÄÄTIMEN 1-2-3-KETJU -->
+  <section id="view2" class="grid hidden">
+    <div class="panel">
+      <h2>Jännitteensäätimen katkaisuketju (yli 14,4 V)</h2>
+      <p style="font-size:0.88rem; color:var(--muted); margin-top:0;">
+        Nosta työkoneen kierroksia, kunnes latausjännite ylittää zenerjännitteen (14,4 V). Klikkaa sen jälkeen kaaviosta komponentit oikeassa toimintajärjestyksessä (<strong>1 &rarr; 2 &rarr; 3</strong>).
+      </p>
+
+      <div class="schematic-wrap">
+        <img src="latauskaavio.jpg" alt="Jännitteensäätimen kytkentäkaavio" />
+
+        <!-- Klikattava 1: Zenerdiodi ZD -->
+        <button class="reg-spot" id="reg_ZD" style="left: 80.5%; top: 65.5%; width: 7%; height: 8%;" onclick="clickRegStep(1)" title="Zenerdiodi ZD">
+          <span id="badge_ZD" class="reg-badge hidden">1</span>
+        </button>
+
+        <!-- Klikattava 2: Ohjaava transistori T2 -->
+        <button class="reg-spot" id="reg_T2" style="left: 74.2%; top: 66.5%; width: 7.5%; height: 12%;" onclick="clickRegStep(2)" title="Ohjaava transistori T2">
+          <span id="badge_T2" class="reg-badge hidden">2</span>
+        </button>
+
+        <!-- Klikattava 3: Päätransistori T1 (NPN) -->
+        <button class="reg-spot" id="reg_T1" style="left: 67.2%; top: 63.5%; width: 7.5%; height: 13%;" onclick="clickRegStep(3)" title="Päätransistori T1 (NPN)">
+          <span id="badge_T1" class="reg-badge hidden">3</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>Säätimen toimintavaiheet</h2>
+
+      <div style="background:#f8fafc; border:1px solid var(--border); padding:12px; border-radius:8px; margin-bottom:12px;">
+        <label for="voltSlider" style="font-weight:700; display:flex; justify-content:space-between;">
+          <span>Järjestelmän jännite (D+):</span>
+          <span id="voltDisplay" style="color:var(--primary); font-size:1.1rem;">13.8 V</span>
+        </label>
+        <input type="range" id="voltSlider" min="12.5" max="15.0" step="0.1" value="13.8" style="width:100%; margin-top:8px;" oninput="updateRegVoltage(this.value)" />
+        <div id="regStateHint" style="font-size:0.85rem; color:var(--muted); margin-top:6px;">
+          Jännite alle 14,4 V: Zenerdiodi ZD estää. Päätransistori T1 johtaa maahan ja roottori (FC) saa magnetointivirtaa.
+        </div>
+      </div>
+
+      <div id="regStepsLog" style="display:flex; flex-direction:column; gap:8px;">
+        <div class="diag-option" id="stepCard1" style="cursor:default;">
+          <strong>Vaihe 1:</strong> Odottaa jännitteen nousua yli 14,4 V ja zenerdiodin (ZD) valintaa...
+        </div>
+        <div class="diag-option" id="stepCard2" style="cursor:default;">
+          <strong>Vaihe 2:</strong> Odottaa ohjaavan transistorin (T2) toimintaa...
+        </div>
+        <div class="diag-option" id="stepCard3" style="cursor:default;">
+          <strong>Vaihe 3:</strong> Odottaa päätransistorin (T1 NPN) katkaisua...
+        </div>
+      </div>
+
+      <div id="regFeedback" class="feedback"></div>
+      <button class="action-btn" onclick="resetRegSim()">Nollaa säädinsimulaatio</button>
+
+      <div class="note-box">
+        <strong>Kytkentätekninen huomio:</strong> Vastus <strong>R1</strong> on rinnan sarjakytkennän <strong>R3 + R4</strong> kanssa muodostaen jännitteenjakajan. Kun zenerdiodi <strong>ZD</strong> alkaa johtaa estosuuntaan, <strong>T2</strong> kytkee maihin (jännite T1:n kannalla putoaa 0 V:iin), jolloin päätransistori <strong>T1</strong> lakkaa johtamasta maihin ja roottorin magnetointi katkeaa.
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+  // Pelin tilamuuttujat
+  let engineRunning = false;
+  let loadOn = false;
+  let meterMode = 'DC'; // 'OFF', 'DC', 'AC'
+  let selectedPoint = 'Bplus';
+  let currentCaseIdx = 0;
+
+  const pointNames = {
+    Bplus: 'B+ (Laturin päävirtanapa)',
+    W: 'W (Staattorin vaiheliitin)',
+    Dplus: 'D+ (Kenttädiodien / herätteen linja)',
+    DF: 'DF (Roottorin maadoitusohjaus)',
+    BAT: 'Akku + (Akkunapa ennen pääkytkintä BS)'
+  };
+
+  // 5 realistista vianmääritystapausta
+  const cases = [
+    {
+      id: 'plus_diode',
+      title: 'Yksi tasasuuntausdiodi (plusdiodi) poikki / palanut',
+      lampRunning: 'off',
+      explanation: 'Oikein! Kun päävirtapuolen tasasuuntausdiodi (plusdiodi) on poikki, latausjännite laskee kuormitettuna (~13,3 V) ja B+-navasta mitattu vaihtojännitepitoisuus (AC ripple) nousee yli 0,5 V:n (n. 0,85 V AC). Myös D+-linjassa näkyy kohonnut AC-lukema, mutta juurisyy on päävirtadiodeissa.',
+      readings: {
+        // [DC_idle, AC_idle, DC_load, AC_load]
+        Bplus: [13.95, 0.32, 13.30, 0.85],
+        Dplus: [13.90, 0.25, 13.25, 0.65],
+        W:     [7.20,  6.80, 6.90,  6.50],
+        DF:    [1.10,  0.15, 0.65,  0.22],
+        BAT:   [13.92, 0.30, 13.28, 0.82]
+      }
+    },
+    {
+      id: 'field_diode',
+      title: 'Yksi kenttädiodi (D+-puoli) viallinen / poikki',
+      lampRunning: 'dim',
+      explanation: 'Täsmälleen oikein! Erotusdiodi D1 pitää kenttädiodit (D+) ja päävirtadiodit (B+) eri potentiaaleissa. Kun vika on kenttädiodissa, akku tasoittaa B+-navan jännitteen (AC jää alle 0,25 V), mutta D+-liittimestä mitattu vaihtojännite nousee lähelle 1,0 V AC ja latausvalo hehkuu himmeästi potentiaalieron vuoksi.',
+      readings: {
+        Bplus: [14.15, 0.11, 13.85, 0.22],
+        Dplus: [13.40, 0.45, 12.95, 0.96],
+        W:     [7.40,  7.10, 7.15,  6.90],
+        DF:    [0.85,  0.18, 0.55,  0.35],
+        BAT:   [14.14, 0.10, 13.84, 0.21]
+      }
+    },
+    {
+      id: 'minus_diode',
+      title: 'Yksi miinusdiodi (maapuolen tasasuuntausdiodi) oikosulussa / viallinen',
+      lampRunning: 'off',
+      explanation: 'Oikein! Miinusdiodin vika päästää staattorin vaihtojännitekomponentin läpi koko tasasuuntaussiltaan. Kuormitettuna B+-navan DC-jännite jää vajaaksi (~13,1 V) ja AC-vaihtojännitepitoisuus kohoaa selvästi yli sallitun 0,5 V rajan (0,92 V AC).',
+      readings: {
+        Bplus: [13.80, 0.38, 13.10, 0.92],
+        Dplus: [13.78, 0.35, 13.08, 0.88],
+        W:     [7.05,  6.60, 6.75,  6.30],
+        DF:    [0.95,  0.20, 0.50,  0.28],
+        BAT:   [13.79, 0.37, 13.09, 0.90]
+      }
+    },
+    {
+      id: 'dplus_open',
+      title: 'D+-herätepiiri / latauksen merkkivalon yhteys poikki',
+      lampRunning: 'none',
+      explanation: 'Oikein! Kun D+-linjan heräteyhteys (+15 -> merkkivalo -> D+) on poikki, merkkivalo ei syty lainkaan edes moottorin ollessa seis, eikä roottori saa alkuherätettä. Lataus ei käynnisty (12,3 V DC kaikissa pisteissä, 0,00 V AC).',
+      readings: {
+        Bplus: [12.35, 0.00, 12.05, 0.00],
+        Dplus: [0.00,  0.00, 0.00,  0.00],
+        W:     [0.00,  0.00, 0.00,  0.00],
+        DF:    [0.00,  0.00, 0.00,  0.00],
+        BAT:   [12.35, 0.00, 12.05, 0.00]
+      }
+    },
+    {
+      id: 'healthy',
+      title: 'Latausjärjestelmä on täysin ehjä (ei osien vaihtoa)',
+      lampRunning: 'off',
+      explanation: 'Nollavirheajattelu toteutui! Kuormitettunakin latausjännite on 14,15 V DC ja vaihtojännitepitoisuus (AC ripple) on B+- ja D+-pisteissä alle 0,15 V AC (raja-arvo 0,5 V AC). Ehjää laturia tai akkua ei pidä vaihtaa.',
+      readings: {
+        Bplus: [14.35, 0.05, 14.15, 0.12],
+        Dplus: [14.34, 0.05, 14.14, 0.13],
+        W:     [7.55,  7.35, 7.45,  7.25],
+        DF:    [1.40,  0.04, 0.90,  0.06],
+        BAT:   [14.34, 0.05, 14.13, 0.11]
+      }
+    }
+  ];
+
+  function initDiagOptions() {
+    const container = document.getElementById('diagOptions');
+    container.innerHTML = '';
+    cases.forEach((c) => {
+      const btn = document.createElement('button');
+      btn.className = 'diag-option';
+      btn.textContent = c.title;
+      btn.onclick = () => checkDiagnosis(c.id);
+      container.appendChild(btn);
+    });
+  }
+
+  function switchTab(tabNum) {
+    document.getElementById('view1').classList.toggle('hidden', tabNum !== 1);
+    document.getElementById('view2').classList.toggle('hidden', tabNum !== 2);
+    document.getElementById('tab1Btn').classList.toggle('active', tabNum === 1);
+    document.getElementById('tab2Btn').classList.toggle('active', tabNum === 2);
+  }
+
+  function toggleEngine() {
+    engineRunning = !engineRunning;
+    const btn = document.getElementById('engineBtn');
+    btn.textContent = engineRunning ? 'Moottori: KÄYNNISSÄ (1800 rpm)' : 'Moottori: SEIS (0 rpm)';
+    btn.classList.toggle('on', engineRunning);
+    updateSimulation();
+  }
+
+  function toggleLoad() {
+    loadOn = !loadOn;
+    const btn = document.getElementById('loadBtn');
+    btn.textContent = loadOn ? 'Kuorma (Työvalot + Puhallin): PÄÄLLÄ' : 'Kuorma (Työvalot + Puhallin): POIS';
+    btn.classList.toggle('on', loadOn);
+    updateSimulation();
+  }
+
+  function setMode(mode) {
+    meterMode = mode;
+    ['OFF', 'DC', 'AC'].forEach(m => {
+      document.getElementById('mode_' + m).classList.toggle('active', m === mode);
+    });
+    updateSimulation();
+  }
+
+  function selectPoint(pt) {
+    selectedPoint = pt;
+    Object.keys(pointNames).forEach(k => {
+      document.getElementById('pt_' + k).classList.toggle('active', k === pt);
+    });
+    document.getElementById('currentPointLabel').textContent = pointNames[pt];
+    updateSimulation();
+  }
+
+  function updateSimulation() {
+    const c = cases[currentCaseIdx];
+    const lampGlow = document.getElementById('lampGlow');
+    const lampText = document.getElementById('lampStatusText');
+
+    // Merkkivalon tila
+    if (c.id === 'dplus_open') {
+      lampGlow.className = 'lamp-indicator lamp-off';
+      lampText.textContent = 'Pimeä (virtapiiri poikki!)';
+    } else if (!engineRunning) {
+      lampGlow.className = 'lamp-indicator lamp-on';
+      lampText.textContent = 'Palaa kirkkaasti (herätevirta kulkee)';
+    } else {
+      if (c.lampRunning === 'dim') {
+        lampGlow.className = 'lamp-indicator lamp-dim';
+        lampText.textContent = 'Hehkuu himmeästi (potentiaaliero D+ / B+)';
+      } else {
+        lampGlow.className = 'lamp-indicator lamp-off';
+        lampText.textContent = 'Sammuu normaalisti';
+      }
+    }
+
+    // Yleismittarin näyttö
+    const valEl = document.getElementById('mmValue');
+    const unitEl = document.getElementById('mmUnit');
+    const modeTagEl = document.getElementById('mmModeTag');
+
+    if (meterMode === 'OFF') {
+      modeTagEl.textContent = '';
+      valEl.textContent = '';
+      unitEl.textContent = 'OFF';
+      return;
+    }
+
+    modeTagEl.textContent = meterMode;
+    unitEl.textContent = 'V';
+
+    if (!engineRunning) {
+      // Moottori seis (virta +15 päällä)
+      if (meterMode === 'AC') {
+        valEl.textContent = '0.00';
+      } else {
+        if (selectedPoint === 'BAT' || selectedPoint === 'Bplus') valEl.textContent = '12.40';
+        else if (selectedPoint === 'Dplus') valEl.textContent = c.id === 'dplus_open' ? '0.00' : '1.85';
+        else if (selectedPoint === 'DF') valEl.textContent = c.id === 'dplus_open' ? '0.00' : '0.45';
+        else valEl.textContent = '0.00';
+      }
+      return;
+    }
+
+    // Moottori käynnissä
+    const r = c.readings[selectedPoint];
+    const idx = (loadOn ? 2 : 0) + (meterMode === 'AC' ? 1 : 0);
+    valEl.textContent = r[idx].toFixed(2);
+  }
+
+  function checkDiagnosis(chosenId) {
+    const c = cases[currentCaseIdx];
+    const fb = document.getElementById('diagFeedback');
+
+    if (!engineRunning || !loadOn) {
+      fb.className = 'feedback info';
+      fb.innerHTML = '<strong>Huomio mittausolosuhteista:</strong> Muista käynnistää moottori ja kytkeä sähkökuorma päälle ennen lopullista diagnoosia, jotta vaihtojännitepitoisuus (AC ripple) paljastuu luotettavasti!';
+      return;
+    }
+
+    if (chosenId === c.id) {
+      fb.className = 'feedback ok';
+      fb.innerHTML = '<strong>Diagnoosi oikein!</strong> ' + c.explanation;
+    } else {
+      fb.className = 'feedback err';
+      fb.innerHTML = '<strong>Väärä diagnoosi.</strong> Tarkista yleismittarin <strong>V AC (~)</strong> -lukemat sekä pisteestä <strong>B+</strong> että pisteestä <strong>D+</strong> kuormituksen ollessa päällä, ja vertaa niitä merkkivalon toimintaan.';
+    }
+  }
+
+  function nextCase() {
+    currentCaseIdx = (currentCaseIdx + 1) % cases.length;
+    document.getElementById('caseCounter').textContent = `Tapaus ${currentCaseIdx + 1} / ${cases.length}`;
+    document.getElementById('diagFeedback').className = 'feedback';
+    document.getElementById('diagFeedback').innerHTML = '';
+    updateSimulation();
+  }
+
+  // --- VÄLILEHTI 2: SÄÄTIMEN 1-2-3-KETJU ---
+  let regStepCompleted = 0;
+
+  function updateRegVoltage(val) {
+    const v = parseFloat(val);
+    document.getElementById('voltDisplay').textContent = v.toFixed(1) + ' V';
+    const hint = document.getElementById('regStateHint');
+    if (v >= 14.4) {
+      hint.innerHTML = '<strong style="color:#b91c1c;">Jännite ylitti 14,4 V!</strong> Zenerdiodi ZD saavutti kynnysjännitteensä. Klikkaa nyt komponentit järjestyksessä 1 &rarr; 2 &rarr; 3.';
+    } else {
+      hint.textContent = 'Jännite alle 14,4 V: Zenerdiodi ZD estää. Päätransistori T1 johtaa maahan ja roottori (FC) saa magnetointivirtaa.';
+    }
+  }
+
+  function clickRegStep(stepNum) {
+    const v = parseFloat(document.getElementById('voltSlider').value);
+    const fb = document.getElementById('regFeedback');
+
+    if (v < 14.4) {
+      fb.className = 'feedback info';
+      fb.textContent = 'Nosta ensin jännite liukusäätimestä vähintään 14,4 V:iin, jotta zenerdiodi ZD saavuttaa läpilyöntijännitteensä!';
+      return;
+    }
+
+    if (stepNum !== regStepCompleted + 1) {
+      fb.className = 'feedback err';
+      fb.textContent = `Väärä järjestys! Seuraavaksi toimii vaihe ${regStepCompleted + 1}. Etene ketjussa: ZD (1) -> T2 (2) -> T1 (3).`;
+      return;
+    }
+
+    regStepCompleted = stepNum;
+    fb.className = 'feedback';
+
+    if (stepNum === 1) {
+      document.getElementById('reg_ZD').classList.add('done');
+      document.getElementById('badge_ZD').classList.remove('hidden');
+      document.getElementById('stepCard1').innerHTML = '<strong>1. Zenerdiodi (ZD):</strong> Johtaa estosuuntaan, kun jännite ylittää 14,4 V, ja ohjaa virran T2:n kannalle.';
+      document.getElementById('stepCard1').style.background = '#dcfce7';
+    } else if (stepNum === 2) {
+      document.getElementById('reg_T2').classList.add('done');
+      document.getElementById('badge_T2').classList.remove('hidden');
+      document.getElementById('stepCard2').innerHTML = '<strong>2. Ohjaava transistori (T2):</strong> Kytkee maihin, jolloin jännite päätransistorin T1 kannalla putoaa 0 V:iin.';
+      document.getElementById('stepCard2').style.background = '#dcfce7';
+    } else if (stepNum === 3) {
+      document.getElementById('reg_T1').classList.add('done');
+      document.getElementById('badge_T1').classList.remove('hidden');
+      document.getElementById('stepCard3').innerHTML = '<strong>3. Päätransistori (T1 NPN):</strong> Ei kytke enää maihin -> roottorin (FC) DF-maadoitus katkeaa ja latausjännite laskee.';
+      document.getElementById('stepCard3').style.background = '#dcfce7';
+
+      fb.className = 'feedback ok';
+      fb.innerHTML = '<strong>Erinomaista!</strong> Jännitteensäätimen koko katkaisuketju (ZD &rarr; T2 &rarr; T1) on hallussa.';
+    }
+  }
+
+  function resetRegSim() {
+    regStepCompleted = 0;
+    document.getElementById('voltSlider').value = 13.8;
+    updateRegVoltage(13.8);
+    ['ZD', 'T2', 'T1'].forEach((id, idx) => {
+      document.getElementById('reg_' + id).classList.remove('done');
+      document.getElementById('badge_' + id).classList.add('hidden');
+      const card = document.getElementById('stepCard' + (idx + 1));
+      card.style.background = '#fff';
+    });
+    document.getElementById('stepCard1').innerHTML = '<strong>Vaihe 1:</strong> Odottaa jännitteen nousua yli 14,4 V ja zenerdiodin (ZD) valintaa...';
+    document.getElementById('stepCard2').innerHTML = '<strong>Vaihe 2:</strong> Odottaa ohjaavan transistorin (T2) toimintaa...';
+    document.getElementById('stepCard3').innerHTML = '<strong>Vaihe 3:</strong> Odottaa päätransistorin (T1 NPN) katkaisua...';
+    document.getElementById('regFeedback').className = 'feedback';
+  }
+
+  // Alustus
+  initDiagOptions();
+  updateSimulation();
+</script>
+</body>
+</html>
